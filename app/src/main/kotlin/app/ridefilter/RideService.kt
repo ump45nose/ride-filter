@@ -21,16 +21,20 @@ private fun AccessibilityNodeInfo.bounds() = Rect().also { getBoundsInScreen(it)
 private fun AccessibilityNodeInfo.shown() = packageName?.toString() == MAP && isVisibleToUser &&
     bounds().let { it.width() > 0 && it.height() > 0 }
 
-fun visibleLabel(node: AccessibilityNodeInfo): String? {
-    if (!node.shown()) return null
-    return (node.text?.takeUnless { it.isBlank() } ?: node.contentDescription)
-        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+fun visibleLabels(node: AccessibilityNodeInfo): List<String> {
+    if (!node.shown()) return emptyList()
+    return listOfNotNull(
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+        node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+    ).distinct()
 }
+
+fun visibleLabel(node: AccessibilityNodeInfo): String? = visibleLabels(node).firstOrNull()
 
 internal fun visibleNodes(root: AccessibilityNodeInfo): Map<String,AccessibilityNodeInfo> {
     val labels = linkedMapOf<String,AccessibilityNodeInfo>()
     fun visit(node: AccessibilityNodeInfo) {
-        visibleLabel(node)?.let { labels.putIfAbsent(it,node) }
+        visibleLabels(node).forEach { labels.putIfAbsent(it,node) }
         for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
     }
     visit(root)
@@ -76,7 +80,7 @@ class RideService : AccessibilityService() {
         val message = engine.scan(labels.keys.toList(),System.currentTimeMillis(),LocalDate.now()) {
             val target = labels.getValue(it)
             rootInActiveWindow?.windowId == root.windowId && target.refresh() &&
-                visibleLabel(target) == it && tap(target)
+                it in visibleLabels(target) && tap(target)
         }
         if (previous !== engine.records || count != engine.processed.size || day != engine.day) store.save()
         message?.let(::notifyRide)

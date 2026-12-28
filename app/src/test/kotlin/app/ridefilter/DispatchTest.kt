@@ -155,4 +155,19 @@ class DispatchTest {
         assertEquals(15,engine.records.size)
         assertEquals("枫叶60S",engine.records.first().model)
     }
+
+    @Test fun changeTimeoutRespectsDailyQuota() {
+        engine.limit = 1
+        scan(listOf("京A·12345", "北汽EU5", "换一辆"), 0)
+        val msg = scan(listOf("沪B·67890", "北汽EU5", "换一辆"), 9000)
+        assertEquals(listOf("换一辆"), clicks)
+        assertEquals(1, engine.used)
+        assertEquals(Status.FULL, engine.records.first().status)
+        assertTrue(msg.orEmpty().contains(Status.FULL.label))
+    }
+
+    @Test fun spacedLowercasePlateDetectedEndToEnd() {
+        scan(listOf("京 a · 12345", "北汽EU5", "取消订单"), 0)
+        assertEquals(listOf("取消订单"), clicks)
+    }
 }

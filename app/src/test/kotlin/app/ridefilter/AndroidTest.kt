@@ -92,4 +92,35 @@ class AndroidTest {
         shadowOf(root).addChild(bare)
         assertNull(buttonTarget(bare,1080))
     }
+
+    @Test fun confirmNodeWithFeeInContentDescriptionStopsCancel() {
+        val root = AccessibilityNodeInfo().apply {
+            packageName = "com.autonavi.minimap"
+            isVisibleToUser = true
+            setBoundsInScreen(Rect(0, 0, 1080, 2000))
+        }
+        val confirmWithFeeDesc = AccessibilityNodeInfo().apply {
+            packageName = "com.autonavi.minimap"
+            isVisibleToUser = true
+            isClickable = true
+            text = "确认取消"
+            contentDescription = "需支付5元取消费"
+            setBoundsInScreen(Rect(0, 1200, 500, 1320))
+        }
+        shadowOf(root).addChild(confirmWithFeeDesc)
+        val tree = visibleNodes(root)
+        assertEquals(setOf("确认取消", "需支付5元取消费"), tree.keys)
+        val clicks = mutableListOf<String>()
+        val engine = DispatchEngine().apply { words = setOf("EU5") }
+        engine.scan(listOf("京A·12345", "北汽EU5", "取消订单"), 0, LocalDate.ofEpochDay(100)) {
+            clicks.add(it); true
+        }
+        val msg = engine.scan(tree.keys.toList(), 1000, LocalDate.ofEpochDay(100)) {
+            clicks.add(it); true
+        }
+        assertEquals(listOf("取消订单"), clicks)
+        assertEquals(0, engine.used)
+        assertEquals(Status.RISK, engine.records.single().status)
+        assertTrue(msg.orEmpty().contains(Status.RISK.label))
+    }
 }

@@ -1,5 +1,6 @@
 package app.ridefilter
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -216,9 +217,19 @@ private fun Home(store: RideStore) {
 
 @Composable
 private fun ImportDialog(close: () -> Unit, save: (Set<String>) -> Unit) {
+    val context = LocalContext.current
     var notes by rememberSaveable { mutableStateOf("") }
     val preview = remember(notes) { BlacklistParser.parse(notes) }
-    AlertDialog(onDismissRequest = close,title = { Text("粘贴导入") },
+    AlertDialog(onDismissRequest = close,title = {
+        Line {
+            Text("粘贴导入")
+            TextButton({
+                val clip = context.getSystemService(ClipboardManager::class.java)
+                    ?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                if (!clip.isNullOrBlank()) notes = clip
+            }) { Text("填入剪贴板") }
+        }
+    },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(notes,{ notes = it },Modifier.fillMaxWidth(),minLines = 4,maxLines = 7,

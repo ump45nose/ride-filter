@@ -8,7 +8,7 @@ enum class Status(val label: String) {
 data class Ride(val time: Long, val plate: String, val model: String, val status: Status)
 private data class Pending(val ride: Ride, val hit: String, val change: Boolean, var reason: Boolean = false)
 
-internal val platePattern = Regex("""[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][·•\s-]?[A-Z0-9]{5,6}(?![A-Z0-9])""")
+internal val platePattern = Regex("""[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼]\s*[A-Z][·•\s-]{0,3}[A-Z0-9]{5,6}(?![A-Z0-9])""")
 private val history = Regex("行程结束|订单已取消|已完成|开发票|再来一单|匿名评价")
 private val pickup = Regex("等待接驾|全力赶来|即将到达|司机已接单|距您|前往上车点")
 private val free = Regex("""免费取消|无责取消|暂?不收取取消费|免收违约金|(?<![\d.])0元(?:取消费|违约金)""")
@@ -57,31 +57,50 @@ class DispatchEngine {
         }
         val plates = platePattern.findAll(text.uppercase()).map { VehicleMatcher.normalize(it.value) }.distinct().toList()
         val risk = fee.containsMatchIn(text.filterNot(Char::isWhitespace).replace(free,""))
+        var completedMsg: String? = null
         pending?.let { p ->
-            if (now - p.ride.time !in 0 until 8000) {
-                interrupt()
+            val expired = now - p.ride.time !in 0 until 8000
+            val plateChanged = plates.any { it != p.ride.plate }
+            if (expired) {
+                if (p.change) completedMsg = finish(p, if (risk) Status.RISK else Status.AUTO)
+                else {
+                    interrupt()
+                    return null
+                }
+            } else if (risk) {
+                return finish(p, Status.RISK)
+            } else if (plateChanged) {
+                if (p.change) completedMsg = finish(p, Status.AUTO)
+                else interrupt()
+            } else {
+                if (used >= limit) return finish(p,Status.FULL)
+                val confirm = confirms.firstOrNull { it in lines }
+                val reason = reasons.firstOrNull { it in lines }
+                if (!p.reason && reason != null && (confirm != null || "取消原因" in text || reason != "其他")) {
+                    p.reason = click(reason)
+                    if (!p.reason) interrupt()
+                    return null
+                }
+                if (confirm != null) {
+                    interrupt()
+                    if (click(confirm)) return finish(p, Status.AUTO)
+                } else if (p.change && progress.containsMatchIn(text)) {
+                    return finish(p,Status.AUTO)
+                }
                 return null
             }
-            if (risk) return finish(p, Status.RISK)
-            if (plates.any { it != p.ride.plate }) {
-                interrupt()
-                if (p.change && plates.size == 1) return finish(p, Status.AUTO)
-                return null
-            }
-            if (used >= limit) return finish(p,Status.FULL)
-            val confirm = confirms.firstOrNull { it in lines }
-            val reason = reasons.firstOrNull { it in lines }
-            if (!p.reason && reason != null && (confirm != null || "取消原因" in text || reason != "其他")) {
-                p.reason = click(reason)
-                if (!p.reason) interrupt()
-                return null
-            }
-            if (confirm != null) {
-                interrupt()
-                if (click(confirm)) return finish(p, Status.AUTO)
-            } else if (p.change && progress.containsMatchIn(text)) return finish(p,Status.AUTO)
-            return null
         }
+        return evaluateDispatch(lines, text, plates, risk, now, click) ?: completedMsg
+    }
+
+    private fun evaluateDispatch(
+        lines: List<String>,
+        text: String,
+        plates: List<String>,
+        risk: Boolean,
+        now: Long,
+        click: (String) -> Boolean,
+    ): String? {
         val plate = plates.singleOrNull() ?: return null
         if (plate in processed) return null
         val change = changes.firstOrNull { it in lines }
