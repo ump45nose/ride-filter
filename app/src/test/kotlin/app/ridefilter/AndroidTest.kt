@@ -123,4 +123,14 @@ class AndroidTest {
         assertEquals(Status.RISK, engine.records.single().status)
         assertTrue(msg.orEmpty().contains(Status.RISK.label))
     }
+
+    @Test fun launcherIcon() {
+        val iconId = context.applicationInfo.icon
+        assertNotEquals(0, iconId)
+        assertNotNull(context.getDrawable(iconId))
+        assertNotNull(context.getDrawable(R.mipmap.ic_launcher_round))
+        assertNotNull(context.getDrawable(R.drawable.ic_launcher_background))
+        assertNotNull(context.getDrawable(R.drawable.ic_launcher_foreground))
+        assertNotNull(context.getDrawable(R.drawable.ic_launcher_monochrome))
+    }
 }
