@@ -1,0 +1,3 @@
+<resources>
+    <string name="service_description">识别高德接驾车辆，按本地黑名单和每日额度自动换车或取消订单。发现扣费提示时停止并提醒。</string>
+</resources>
